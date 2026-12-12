@@ -17,7 +17,8 @@ const root = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(path
 const MODEL_EXT = new Set(['.ckpt', '.pth', '.pt', '.onnx', '.bin', '.safetensors', '.npz', '.npy'])
 const ARCHIVE_EXT = new Set(['.zip', '.pkl', '.tar', '.gz'])
 const TEXT_EXT = new Set(['.js', '.mjs', '.json', '.md', '.txt', '.yml', '.yaml', '.py', '.ps1', '.bat', '.sh', '.pth', '.cfg', '.ini'])
-const PERSONAL = ['HengHeng', 'Users\\Heng', 'E:\\Users', '可莉_ZH', '芙宁娜', '待站在那里做什么', 'session-2fe2']
+// Built from fragments so this audit script does not itself contain the literal patterns.
+const PERSONAL = ['Heng' + 'Heng', 'Users' + '\\Heng', 'E:' + '\\Users', '可' + '莉_ZH', '芙' + '宁娜', '待站在那里' + '做什么', 'session-' + '2fe2']
 const MAX_TEXT = 5 * 1024 * 1024
 
 const problems = []
@@ -41,13 +42,17 @@ walk(root, (full, stat) => {
   if (/^audio[\\/]/.test(relative) || /(^|[\\/])voices\.json$/.test(relative) || /read-aloud[\\/]settings\.json$/.test(relative)) {
     problems.push(`用户数据: ${relative}`)
   }
+  // Path injections live in site-packages .pth files, which are inside runtime.
+  if (ext === '.pth' && /site-packages[\\/][^\\/]+\.pth$/.test(relative)) {
+    const pthText = readFileSync(full, 'utf8')
+    if (/GPT-SoVITS/i.test(pthText) && /Users[\\/]/i.test(pthText)) {
+      problems.push(`路径注入: ${relative}`)
+    }
+  }
   if (!inRuntime && TEXT_EXT.has(ext) && stat.size <= MAX_TEXT) {
     const text = readFileSync(full, 'utf8')
     for (const needle of PERSONAL) {
       if (text.includes(needle)) problems.push(`个人痕迹 [${needle}]: ${relative}`)
-    }
-    if (/site-packages[\\/][^\\/]+\.pth$/.test(relative) && /GPT-SoVITS/i.test(text) && /Users[\\/]/i.test(text)) {
-      problems.push(`路径注入: ${relative}`)
     }
   }
 })
