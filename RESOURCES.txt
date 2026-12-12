@@ -1,0 +1,22 @@
+GPT-SOVITS DSH READ-ALOUD — 官方资源地址
+============================
+
+以下地址均由 **GPT-SoVITS 原项目作者官方提供**，所有权与解释权归原作者所有。
+本仓库仅做推荐与索引，不对地址内容、可用性或后续变更负责。
+
+1) 原项目仓库（会持续更新新功能、修复缺陷的代码）
+   https://github.com/RVC-Boss/GPT-SoVITS
+
+2) 教程（整合包教程、云端教程、Mac 教程、报错合集）
+   https://yuque.com/baicaigongchang1145haoyuangong/ib3g1e
+
+3) 宣发视频
+   https://www.bilibili.com/video/av836354039
+
+
+说明
+----
+
+- 本插件是基于 GPT-SoVITS 重新封装的 DSH 插件，不是官方项目。
+- 模型需要你自行训练，或从上述官方渠道获取基础模型；本仓库不附带任何模型文件。
+- 训练与推理的完整步骤以上述官方教程为准。

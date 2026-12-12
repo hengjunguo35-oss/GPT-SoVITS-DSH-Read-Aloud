@@ -1,0 +1,5 @@
+# dsh-read-aloud-gpt-sovits bundle layer: one Host row owns the speech engine, the
+# `speak` tool, the HTTP surface, and the bundled read-aloud skill.
+- insert:
+    - id: read-aloud-gpt-sovits
+      name: dsh-read-aloud-gpt-sovits

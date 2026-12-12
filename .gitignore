@@ -1,0 +1,7 @@
+engine/
+audio/
+voices.json
+node_modules/
+*.log
+__pycache__/
+.DS_Store

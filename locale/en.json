@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "title": "Read aloud",
+    "description": "Unofficial build, offline, ships no model weights. Speak with local voices and manage voices and models under Settings → Read aloud. A DSH plugin repackaged on top of GPT-SoVITS: it ships the inference code and Python runtime (started automatically on first use, logs at engine/logs/api.log) but **no model weights** — train your own or get them from the official channels (see docs/MODELS.md and RESOURCES.txt). Import a GPT (.ckpt) and a SoVITS (.pth) model together to create a new voice; the pair is validated for version and base model at import time. Clips are stored in the plugin's audio folder and indexed per answer and voice, so switching A → B → A reuses A's clip instead of synthesizing again. A new request, a session switch or the stop button silences playback immediately. Markdown scaffolding and layout spaces are stripped, symbols, currency, paths, URLs and ports become Chinese readings, and Chinese/English runs are synthesized separately so the engine never misreads English as Japanese or Korean."
+  },
+  "panel": {
+    "title": "Read aloud",
+    "voice": "Voice",
+    "engine": "Engine",
+    "audio": "Audio files"
+  }
+}
