@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
       }, 5000)
     }
 
-    const CLIENT_VERSION = 'read-aloud-client/4'
+    const CLIENT_VERSION = 'read-aloud-client/5'
 
     // Minimal bilingual surface: the Web UI language decides between Chinese and
     // English labels. (Conversation-facing tool output stays Chinese.)
@@ -84,6 +84,26 @@ window.__ModuleLoader__.load({
       return url
     }
 
+    let preloadedClip = null
+
+    /** Warm the next clip so back-to-back segments have almost no gap. */
+    function preloadHead() {
+      const next = player.queue[0]
+      if (next === undefined || next === null) {
+        preloadedClip = null
+        return
+      }
+      if (preloadedClip !== null && preloadedClip.url === next.url) return
+      try {
+        const audio = new Audio(mediaUrl(next.url))
+        audio.preload = 'auto'
+        audio.volume = Math.min(1, Math.max(0, Number(next.volume ?? 1)))
+        preloadedClip = { url: next.url, audio }
+      } catch {
+        preloadedClip = null
+      }
+    }
+
     function stopPlayback() {
       player.epoch += 1
       if (player.controller !== null) {
@@ -91,6 +111,7 @@ window.__ModuleLoader__.load({
         player.controller = null
       }
       player.queue = []
+      preloadedClip = null
       player.playing = false
       player.total = 0
       player.played = 0
@@ -129,7 +150,9 @@ window.__ModuleLoader__.load({
         return
       }
       try {
-        const audio = new Audio(mediaUrl(item.url))
+        const preloaded = preloadedClip !== null && preloadedClip.url === item.url ? preloadedClip.audio : null
+        const audio = preloaded ?? new Audio(mediaUrl(item.url))
+        preloadedClip = null
         audio.volume = Math.min(1, Math.max(0, Number(item.volume ?? 1)))
         const advance = () => {
           if (player.audio !== audio) return
@@ -147,6 +170,7 @@ window.__ModuleLoader__.load({
           unlockPending = true
           installUnlock()
         })
+        preloadHead()
       } catch {
         playNext()
       }
@@ -164,6 +188,7 @@ window.__ModuleLoader__.load({
       if (typeof info.total === 'number') player.total = info.total
       player.queue.push({ url, volume })
       if (info.total === 0) player.total = 0
+      preloadHead()
       notifyPlayer()
       if (!player.playing) playNext()
     }
@@ -409,8 +434,11 @@ window.__ModuleLoader__.load({
     function AutoReadWatcher(props) {
       const sessionId = props?.sessionId
       const useSessionStatus = props?.useSessionStatus
-      const sessionStatus = typeof useSessionStatus === 'function' ? useSessionStatus() : null
-      const running = readRunning(sessionStatus)
+      // useSessionStatus is a selector hook over Map<SessionId, SessionStatus>;
+      // calling it without a selector throws "selector is not a function".
+      const running = typeof useSessionStatus === 'function'
+        ? useSessionStatus((snapshot) => (sessionId === undefined ? undefined : snapshot.get(sessionId)?.running)) === true
+        : null
 
       // A new request means the human wants to type, not listen.
       React.useEffect(() => {
@@ -978,6 +1006,42 @@ window.__ModuleLoader__.load({
               onChange: (event) => { patch({ autoRead: event.target.checked }); store.set({ autoRead: event.target.checked }) },
             }),
             t('新回答自动朗读（也可用左下角的快捷按钮切换）', 'Read new answers automatically (or use the sidebar toggle)')),
+          h('label', { style: styles.checkRow },
+            h('input', {
+              type: 'checkbox', checked: draft.preloadEngine,
+              onChange: (event) => patch({ preloadEngine: event.target.checked }),
+            }),
+            t('启动软件时自动启动引擎（不勾选则点朗读时才启动）', 'Start the engine with the app (otherwise the first read starts it)')),
+          h('label', { style: styles.checkRow },
+            h('input', {
+              type: 'checkbox', checked: draft.parallelInfer,
+              onChange: (event) => patch({ parallelInfer: event.target.checked }),
+            }),
+            t('引擎内并行合成（更快，更占显存）', 'Parallel synthesis inside the engine (faster, more VRAM)')),
+          h('label', { style: styles.checkRow },
+            h('input', {
+              type: 'checkbox', checked: draft.readTables,
+              onChange: (event) => patch({ readTables: event.target.checked }),
+            }),
+            t('朗读表格内容（关闭后长表格不念，速度明显更快）', 'Read table rows (off = much faster on table-heavy answers)')),
+          h('label', { style: styles.checkRow },
+            h('input', {
+              type: 'checkbox', checked: draft.idleUnloadEnabled,
+              onChange: (event) => patch({ idleUnloadEnabled: event.target.checked }),
+            }),
+            t('空闲时自动卸载引擎（释放约 3 GB 显存）', 'Unload the engine when idle (frees ~3 GB of VRAM)')),
+          draft.idleUnloadEnabled === true ? h(Slider, {
+            label: t('空闲多少分钟后卸载', 'Unload after idle minutes'),
+            min: 1, max: 180, step: 1, value: draft.idleUnloadMinutes,
+            onChange: (value) => patch({ idleUnloadMinutes: value }),
+            format: (value) => `${value} 分钟`,
+          }) : null,
+          h('label', { style: styles.checkRow },
+            h('input', {
+              type: 'checkbox', checked: draft.streamChunks,
+              onChange: (event) => patch({ streamChunks: event.target.checked }),
+            }),
+            t('流式分块播放（实验性：首声更快，可能不稳定）', 'Chunked streaming playback (experimental)')),
           h(Slider, {
             label: t('音量', 'Volume'), min: 0, max: 1, step: 0.05, value: draft.volume,
             onChange: (value) => patch({ volume: value }), format: (value) => `${Math.round(value * 100)}%`,

@@ -1,8 +1,8 @@
 /**
- * Host half of dsh-read-aloud-gpt-sovits (GPT-SoVITS DSH Read Aloud).
+ * Host half of dsh-read-aloud-gpt-sovits.
  *
  * Owns:
- *  1. persisted speech settings (DSH_HOME/read-aloud-gpt-sovits/settings.json),
+ *  1. persisted speech settings (DSH_HOME/read-aloud/settings.json),
  *  2. the voice registry (imported GPT + SoVITS weights under engine/models),
  *  3. the HTTP surface for the settings panel, the footer toggle, the
  *     per-answer action and <audio> playback,
@@ -271,6 +271,11 @@ export function apply(ctx) {
   }
   let engine = { child: null, pid: null, startedAt: null }
   let loadedWeights = { gpt: '', sovits: '' }
+  // Idle unload bookkeeping: only our own child can be stopped, and only
+  // while nothing is being synthesized.
+  let synthBusy = 0
+  let lastActivityAt = Date.now()
+  const touchActivity = () => { lastActivityAt = Date.now() }
   const voices = createVoiceStore(HERE)
   const audioStore = createAudioStore(AUDIO_DIR)
   // Lightweight diagnostics for the auto-read path; the settings page never
@@ -313,7 +318,7 @@ export function apply(ctx) {
         for (const name of readdirSync(root.dir)) {
           if (!/\.(ckpt|pth|wav)$/i.test(name)) continue
           const relative = `${root.prefix}${name}`
-          if (relative === 'refs/reference.wav' || referenced.has(relative)) continue
+          if (relative === 'refs/furina.wav' || referenced.has(relative)) continue
           const full = path.join(root.dir, name)
           try {
             if (now - statSync(full).mtimeMs < 10 * 60 * 1000) continue
@@ -377,7 +382,35 @@ export function apply(ctx) {
     gapMs: settings.gapMs,
     joinStyle: settings.joinStyle,
     pathStyle: settings.pathStyle,
+    temperature: settings.temperature,
+    topK: settings.topK,
+    topP: settings.topP,
+    repetitionPenalty: settings.repetitionPenalty,
+    mergeShortChars: settings.mergeShortChars,
+    parallelInfer: settings.parallelInfer,
   })).digest('hex').slice(0, 16)
+
+  /**
+   * Replay lookup. Exact (message + signature) first. Records written by an
+   * older build have no `params` marker: when their text and voice match, reuse
+   * them instead of synthesizing again — an upgrade must not invalidate a clip
+   * the user already paid for.
+   */
+  const findReplay = (messageId, signature, textHash, voiceId) => {
+    const exact = audioStore.get(messageId, signature)
+    if (exact !== null && exact.textHash === textHash) return { entry: exact, legacy: false }
+    for (const entry of audioStore.all(messageId)) {
+      if (entry.params === 2) continue
+      if (entry.textHash !== textHash) continue
+      if (entry.voice !== voiceId) continue
+      return { entry, legacy: true }
+    }
+    // The message id may have changed since the clip was made (session
+    // compaction): match by text + voice anywhere in the index.
+    const global = audioStore.findByText(textHash, voiceId, signature)
+    if (global !== null) return { entry: global.entry, legacy: global.exact !== true }
+    return { entry: null, legacy: false }
+  }
 
   const enginePost = async (endpoint, params, timeoutMs = 60000) => {
     const base = settings.baseUrl.replace(/\/+$/, '')
@@ -391,20 +424,7 @@ export function apply(ctx) {
   }
 
   /** Make the engine use this voice's weights (once per switch). */
-  /** Friendly failure when the release copy has no model files yet. */
-  const assertVoiceFiles = (voice) => {
-    const missing = [voice.gpt, voice.sovits, voice.refAudio]
-      .filter((rel) => typeof rel === 'string' && rel !== '')
-      .filter((rel) => !existsSync(path.join(engineDir(), rel)))
-    if (missing.length > 0) {
-      throw new Error(
-        `缺少模型或参考音频：${missing.join('、')}。本发行版不附带任何模型文件，请按 docs/MODELS.md 放置基础模型或训练好的音色后再使用。`,
-      )
-    }
-  }
-
   const ensureVoice = async (voice) => {
-    assertVoiceFiles(voice)
     if (loadedWeights.gpt === voice.gpt && loadedWeights.sovits === voice.sovits) return
     await enginePost('/set_gpt_weights', { weights_path: voice.gpt })
     await enginePost('/set_sovits_weights', { weights_path: voice.sovits })
@@ -433,6 +453,7 @@ export function apply(ctx) {
         TMP: path.join(dir, 'TEMP'),
         PYTHONIOENCODING: 'utf-8',
         PYTHONUTF8: '1',
+        PYTORCH_CUDA_ALLOC_CONF: 'expandable_segments:True,max_split_size_mb:128',
       },
       stdio: ['ignore', logFd ?? 'ignore', logFd ?? 'ignore'],
       windowsHide: true,
@@ -453,6 +474,7 @@ export function apply(ctx) {
       if (engine.child === child) engine = { child: null, pid: null, startedAt: null }
       loadedWeights = { gpt: '', sovits: '' }
     })
+    touchActivity()
     return { ok: true, pid: child.pid, starting: true }
   }
 
@@ -470,6 +492,22 @@ export function apply(ctx) {
     engine = { child: null, pid: null, startedAt: null }
     loadedWeights = { gpt: '', sovits: '' }
     return { ok: true, stopped: true }
+  }
+
+  /** Free VRAM after a quiet period; the next read starts the engine again. */
+  const idleTick = () => {
+    if (settings.idleUnloadEnabled === false) return
+    if (synthBusy > 0) return
+    const child = engine.child
+    if (child === null || child.exitCode !== null) return
+    const minutes = Math.max(1, Number(settings.idleUnloadMinutes) || 30)
+    if (Date.now() - lastActivityAt < minutes * 60 * 1000) return
+    logger?.info?.(`[dsh-read-aloud-gpt-sovits] 引擎空闲 ${minutes} 分钟，自动卸载以释放显存`)
+    void stopEngine()
+  }
+  {
+    const timer = setInterval(idleTick, 30_000)
+    timer.unref?.()
   }
 
   /** Wake the bundled engine on demand so the plugin never needs a manual start. */
@@ -522,7 +560,17 @@ export function apply(ctx) {
   // other.
   let synthChain = Promise.resolve()
   const withSynthLock = (task) => {
-    const run = synthChain.then(task, task)
+    const guarded = async () => {
+      synthBusy += 1
+      touchActivity()
+      try {
+        return await task()
+      } finally {
+        synthBusy -= 1
+        touchActivity()
+      }
+    }
+    const run = synthChain.then(guarded, guarded)
     synthChain = run.then(() => undefined, () => undefined)
     return run
   }
@@ -539,6 +587,7 @@ export function apply(ctx) {
           id: result.id,
           textHash,
           signature: speechSignature(voice),
+          params: 2,
           createdAt: Date.now(),
           durationSec: result.durationSec,
           spoken: result.spoken,
@@ -703,7 +752,7 @@ export function apply(ctx) {
           if (method === 'POST' && route === '/voices/delete') {
             const { json } = await readBody(req)
             const id = String(json?.id ?? '')
-            if (settings.voiceId === id) settings = saveSettings({ voiceId: 'default' })
+            if (settings.voiceId === id) settings = saveSettings({ voiceId: 'furina' })
             const removed = voices.remove(id)
             sendJson(res, { ok: removed, voices: voices.list(), selectedVoice: currentVoice() })
             return
@@ -760,8 +809,8 @@ export function apply(ctx) {
             const textHash = createHash('sha1').update(text).digest('hex')
             const voiceA = currentVoice()
             const signatureA = speechSignature(voiceA)
-            const record = audioStore.get(target.id, signatureA)
-            if (record !== null && record.textHash === textHash) {
+            const { entry: record } = findReplay(target.id, signatureA, textHash, voiceA.id)
+            if (record !== null) {
               sendJson(res, {
                 ok: true,
                 url: `/dsh-read-aloud-gpt-sovits/audio/${record.id}.wav`,
@@ -807,8 +856,8 @@ export function apply(ctx) {
               const textHash = createHash('sha1').update(text).digest('hex')
               const voice = currentVoice()
               const signature = speechSignature(voice)
-              const record = audioStore.get(target.id, signature)
-              if (record !== null && record.textHash === textHash) {
+              const { entry: record } = findReplay(target.id, signature, textHash, voice.id)
+              if (record !== null) {
                 sendLine({
                   type: 'done',
                   id: record.id,
@@ -821,6 +870,10 @@ export function apply(ctx) {
                 })
                 return
               }
+              // Do NOT abort the engine fetch when the client disconnects:
+              // undici surfaces that abort as an uncaught "terminated" error and
+              // takes the whole host down. Playback stops on the client; the
+              // current answer may finish synthesizing in the background.
               await withSynthLock(async () => {
                 await ensureEngine({})
                 let lastDone = null
@@ -833,6 +886,7 @@ export function apply(ctx) {
                     id: lastDone.id,
                     textHash,
                     signature,
+                    params: 2,
                     createdAt: Date.now(),
                     durationSec: lastDone.durationSec,
                     spoken: lastDone.spoken,
@@ -1001,9 +1055,7 @@ export function apply(ctx) {
 
   registerSkill(ctx, logger)
 
-  // ---- warm the engine as soon as the plugin loads ------------------------
-  // Starting on demand costs 40-90 s on the first read; doing it in the
-  // background makes the first click feel instant.
+  // Warm the engine on load: the first read otherwise waits 40-90 s.
   const preload = async () => {
     if (settings.preloadEngine !== true) return
     if (!existsSync(path.join(engineDir(), 'runtime', 'python.exe'))) return

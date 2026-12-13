@@ -1,48 +1,55 @@
-{
-  "name": "dsh-read-aloud-gpt-sovits",
-  "version": "0.2.0",
-  "private": false,
-  "type": "module",
-  "description": "DSH 插件：用本地 GPT-SoVITS 音色朗读。基于 GPT-SoVITS（github.com/RVC-Boss/GPT-SoVITS）重新封装，不附带任何模型权重。",
-  "license": "MIT",
-  "keywords": ["dsh", "dsh-plugin", "gpt-sovits", "tts", "read-aloud", "语音合成"],
-  "main": "./index.js",
-  "exports": {
-    ".": "./index.js",
-    "./client": "./client.js",
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "index.js",
-    "client.js",
-    "lib",
-    "skills",
-    "scripts",
-    "locale/*.json",
-    "docs",
-    "icon.svg",
-    "cordis.patch.yml",
-    "README.md",
-    "LICENSE",
-    "NOTICE",
-    "RESOURCES.txt",
-    "DISCLAIMER.txt"
-  ],
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-settings"
-      ]
-    }
-  },
-  "engines": {
-    "node": ">=18"
-  }
+﻿{
+    "name":  "dsh-read-aloud-gpt-sovits",
+    "version":  "0.2.1",
+    "private":  false,
+    "type":  "module",
+    "description":  "DSH 插件：用本地 GPT-SoVITS 音色朗读。基于 GPT-SoVITS（github.com/RVC-Boss/GPT-SoVITS）重新封装，不附带任何模型权重。",
+    "license":  "MIT",
+    "keywords":  [
+                     "dsh",
+                     "dsh-plugin",
+                     "gpt-sovits",
+                     "tts",
+                     "read-aloud",
+                     "语音合成"
+                 ],
+    "main":  "./index.js",
+    "exports":  {
+                    ".":  "./index.js",
+                    "./client":  "./client.js",
+                    "./locale/*.json":  "./locale/*.json",
+                    "./icon":  "./icon.svg",
+                    "./package.json":  "./package.json"
+                },
+    "files":  [
+                  "index.js",
+                  "client.js",
+                  "lib",
+                  "skills",
+                  "scripts",
+                  "locale/*.json",
+                  "docs",
+                  "icon.svg",
+                  "cordis.patch.yml",
+                  "README.md",
+                  "LICENSE",
+                  "NOTICE",
+                  "RESOURCES.txt",
+                  "DISCLAIMER.txt"
+              ],
+    "dsh":  {
+                "bundle":  {
+                               "patch":  "./cordis.patch.yml"
+                           },
+                "client":  {
+                               "platform":  "web",
+                               "immediately":  true,
+                               "inject":  [
+                                              "@deepseek-ai/dsh-client-ui-settings"
+                                          ]
+                           }
+            },
+    "engines":  {
+                    "node":  "\u003e=18"
+                }
 }
