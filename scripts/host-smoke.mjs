@@ -77,6 +77,10 @@ expect('音色列表存在默认音色', Array.isArray(config.json?.voices) && c
 expect('引擎状态字段存在', config.json?.engine !== undefined)
 expect('音频统计存在', config.json?.audio !== undefined)
 
+for (const key of ['temperature', 'topK', 'topP', 'repetitionPenalty', 'mergeShortChars', 'preloadEngine', 'parallelInfer']) {
+  expect('config.settings.' + key + ' 存在', key in (config.json?.settings ?? {}), String(config.json?.settings?.[key]))
+}
+
 const health = await request('GET', '/health')
 expect('GET /health 200', health.status === 200)
 

@@ -934,7 +934,29 @@ window.__ModuleLoader__.load({
             },
             h('option', { value: 'word', style: styles.option }, t('逐一念出：横杠 / 下划线', 'Spell out: 横杠 / 下划线')),
             h('option', { value: 'natural', style: styles.option }, t('连读：GPT-SoVITS 念成 GPT SoVITS（合成更快）', 'Join words: GPT-SoVITS → "GPT SoVITS" (faster)'))),
-          h(Field, { label: t('文件路径的读法', 'File path reading') },
+          h(Slider, {
+            label: t('温度（越低越稳，减少莫名换气/叹气）', 'Temperature (lower = steadier)'),
+            min: 0.1, max: 1.5, step: 0.05, value: draft.temperature,
+            onChange: (value) => patch({ temperature: value }), format: (value) => value.toFixed(2),
+          }),
+          h(Slider, {
+            label: t('Top-K', 'Top-K'), min: 1, max: 30, step: 1, value: draft.topK,
+            onChange: (value) => patch({ topK: value }), format: (value) => String(value),
+          }),
+          h(Slider, {
+            label: t('Top-P', 'Top-P'), min: 0.1, max: 1, step: 0.05, value: draft.topP,
+            onChange: (value) => patch({ topP: value }), format: (value) => value.toFixed(2),
+          }),
+          h(Slider, {
+            label: t('重复惩罚', 'Repetition penalty'), min: 0.8, max: 2, step: 0.05, value: draft.repetitionPenalty,
+            onChange: (value) => patch({ repetitionPenalty: value }), format: (value) => value.toFixed(2),
+          }),
+          h(Slider, {
+            label: t('合并短句阈值（字数，0 = 不合并）', 'Merge shorts below (chars, 0 = off)'),
+            min: 0, max: 60, step: 2, value: draft.mergeShortChars,
+            onChange: (value) => patch({ mergeShortChars: value }),
+            format: (value) => (value === 0 ? t('不合并', 'off') : String(value)),
+          }),          h(Field, { label: t('文件路径的读法', 'File path reading') },
             h('select', {
               style: styles.select, value: draft.pathStyle,
               onChange: (event) => patch({ pathStyle: event.target.value }),

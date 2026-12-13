@@ -1000,4 +1000,23 @@ export function apply(ctx) {
   }
 
   registerSkill(ctx, logger)
+
+  // ---- warm the engine as soon as the plugin loads ------------------------
+  // Starting on demand costs 40-90 s on the first read; doing it in the
+  // background makes the first click feel instant.
+  const preload = async () => {
+    if (settings.preloadEngine !== true) return
+    if (!existsSync(path.join(engineDir(), 'runtime', 'python.exe'))) return
+    try {
+      logger?.info?.('[dsh-read-aloud-gpt-sovits] 预加载引擎…')
+      await ensureEngine({ engineTimeoutMs: 240000 })
+      logger?.info?.('[dsh-read-aloud-gpt-sovits] 引擎已就绪')
+    } catch (error) {
+      logger?.warn?.(`[dsh-read-aloud-gpt-sovits] 预加载引擎失败：${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  {
+    const timer = setTimeout(() => { void preload() }, 3500)
+    timer.unref?.()
+  }
 }

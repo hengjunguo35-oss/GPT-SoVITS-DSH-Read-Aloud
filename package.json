@@ -1,6 +1,6 @@
 {
   "name": "dsh-read-aloud-gpt-sovits",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "type": "module",
   "description": "DSH 插件：用本地 GPT-SoVITS 音色朗读。基于 GPT-SoVITS（github.com/RVC-Boss/GPT-SoVITS）重新封装，不附带任何模型权重。",
